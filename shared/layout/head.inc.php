@@ -29,6 +29,7 @@
 <style>
     :root { --font-family-sans-serif: "Poppins", sans-serif; }
     body, button, input, optgroup, select, textarea { font-family: "Poppins", sans-serif !important; }
+<<<<<<< HEAD
     .modal,
     .modal .modal-content,
     .modal .modal-header,
@@ -38,5 +39,7 @@
     .modal input,
     .modal select,
     .modal textarea { font-family: "Poppins", sans-serif !important; }
+=======
+>>>>>>> 7bdddabecb4d55d1f946adb64baddc9ab35b6349
 </style>
 
