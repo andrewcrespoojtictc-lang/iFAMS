@@ -1,0 +1,6 @@
+Dashboard
+#reviewer: received, forwarded
+#approver: received, approved, disapproved
+
+#admin/drafter: if clicked on more info it will display the specific
+to show all clicked recent advice
