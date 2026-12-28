@@ -5,9 +5,11 @@ require_once dirname(__DIR__, 2) . '/BANKADVICE/apps/cac/flash_message.php';
 
 $current_page = 'account-password';
 $current_section = 'account-password';
-$role = strtolower(trim($_SESSION['user_role'] ?? ''));
-if (!in_array($role, ['drafter', 'reviewer', 'approver'], true)) {
-    header('Location: ' . ROOT . 'users.php');
+$legacyRole = strtolower(trim((string) ($_SESSION['user_role'] ?? '')));
+$isAdmin = in_array($legacyRole, ['admin', 'administrator'], true);
+$hasModuleAccountAccess = has_module_access('bank-advice') || has_module_access('book-keeping');
+if ($isAdmin || !$hasModuleAccountAccess) {
+    header('Location: ' . ROOT . 'home.php');
     exit;
 }
 
@@ -54,6 +56,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>My.ILIGAN | Change Password</title>
     <?php head(); ?>
     <style>
+        body, button, input, select, textarea,
+        .settings-heading, .settings-tab, .password-panel,
+        .password-panel-title, .content-wrapper {
+            font-family: "Poppins", sans-serif !important;
+        }
         .settings-heading { font-size: 1.75rem; font-weight: 400; color: #343a40; }
         .settings-tab { border: 1px solid #cbd5e1; border-radius: .45rem; padding: .75rem; background: #fff; }
         .settings-tab-label { display: block; padding: 1rem; border-radius: .35rem; background: #dfe5ff; color: #173b82; font-weight: 600; }

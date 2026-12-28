@@ -8,6 +8,26 @@ Date modified: July 01, 2022
   background: #e8e8e8;
 }
 
+.journal-entries-table {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.journal-entries-table th,
+.journal-entries-table td {
+  overflow-wrap: anywhere;
+}
+
+.journal-entries-table .particulars-column {
+  white-space: normal;
+}
+
+@media (max-width: 767.98px) {
+  .journal-entries-table {
+    min-width: 900px;
+  }
+}
+
 /* LGU Iligan RED/YELLOW Accent */
 .navbar-blue-iligan, .blue-iligan, .bg-blue-accent {
   background-color: #031883;

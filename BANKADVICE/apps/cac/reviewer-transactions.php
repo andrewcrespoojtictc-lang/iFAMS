@@ -1710,78 +1710,115 @@ if ($didSearch) {
     <?php footer(); ?>
 </div>
 <!-- ./wrapper -->
+<div class="modal fade" id="reviewerActionConfirmModal" tabindex="-1" role="dialog" aria-labelledby="reviewerActionConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="font-family:'Poppins',sans-serif;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="reviewerActionConfirmTitle">Confirm Action</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p id="reviewerActionConfirmMessage" class="mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="reviewerActionConfirmButton">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
     <script src="../../assets/js/convertamount.js"></script>
 <script>
-function receiveTransaction(btn) {
-    if (!confirm("Receive this transaction?")) return;
+let reviewerActionConfirmCallback = null;
 
-    const adviceId = btn.getAttribute('data-advice-id');
-    const token = document.getElementById('actionToken').value;
-    const checknumber = document.getElementById('actionCheckNumber').value;
+function showReviewerActionConfirm(title, message, confirmLabel, callback) {
+    document.getElementById('reviewerActionConfirmTitle').textContent = title;
+    document.getElementById('reviewerActionConfirmMessage').textContent = message;
+    document.getElementById('reviewerActionConfirmButton').textContent = confirmLabel;
+    reviewerActionConfirmCallback = callback;
+    $('#reviewerActionConfirmModal').modal('show');
+}
 
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'reviewer-transactions.php';
-
-    const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnReceive: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
+document.getElementById('reviewerActionConfirmButton').addEventListener('click', function() {
+    $('#reviewerActionConfirmModal').modal('hide');
+    if (typeof reviewerActionConfirmCallback === 'function') {
+        reviewerActionConfirmCallback();
     }
+    reviewerActionConfirmCallback = null;
+});
 
-    document.body.appendChild(form);
-    form.submit();
+function receiveTransaction(btn) {
+    showReviewerActionConfirm('Receive Transaction', 'Receive this transaction?', 'Receive', function() {
+        const adviceId = btn.getAttribute('data-advice-id');
+        const token = document.getElementById('actionToken').value;
+        const checknumber = document.getElementById('actionCheckNumber').value;
+
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'reviewer-transactions.php';
+
+        const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnReceive: '1' };
+        for (const key in fields) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = fields[key];
+            form.appendChild(input);
+        }
+
+        document.body.appendChild(form);
+        form.submit();
+    });
 }
 
 function forwardTransaction(btn) {
-    if (!confirm("Forward this transaction to Approver?")) return;
+    showReviewerActionConfirm('Forward Transaction', 'Forward this transaction to Approver?', 'Forward', function() {
+        const adviceId = btn.getAttribute('data-advice-id');
+        const token = document.getElementById('actionToken').value;
+        const checknumber = document.getElementById('actionCheckNumber').value;
 
-    const adviceId = btn.getAttribute('data-advice-id');
-    const token = document.getElementById('actionToken').value;
-    const checknumber = document.getElementById('actionCheckNumber').value;
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'reviewer-transactions.php';
 
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'reviewer-transactions.php';
+        const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnForward: '1' };
+        for (const key in fields) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = fields[key];
+            form.appendChild(input);
+        }
 
-    const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnForward: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
+        document.body.appendChild(form);
+        form.submit();
+    });
 }
 
 function cancelTransaction(btn) {
-    if (!confirm("Cancel forwarding to Approver?")) return;
+    showReviewerActionConfirm('Cancel Forwarding', 'Cancel forwarding to Approver?', 'Cancel Forwarding', function() {
+        const adviceId = btn.getAttribute('data-advice-id');
+        const token = document.getElementById('actionToken').value;
+        const checknumber = document.getElementById('actionCheckNumber').value;
 
-    const adviceId = btn.getAttribute('data-advice-id');
-    const token = document.getElementById('actionToken').value;
-    const checknumber = document.getElementById('actionCheckNumber').value;
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = 'reviewer-transactions.php';
 
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'reviewer-transactions.php';
+        const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnCancel: '1' };
+        for (const key in fields) {
+            const input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = key;
+            input.value = fields[key];
+            form.appendChild(input);
+        }
 
-    const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnCancel: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
+        document.body.appendChild(form);
+        form.submit();
+    });
 }
 
 function filterAccountsByBank(selectedBankId) {

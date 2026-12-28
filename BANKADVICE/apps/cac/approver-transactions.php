@@ -1621,29 +1621,71 @@ function renderApproverActionPanel($checknumber)
     <?php footer(); ?>
 </div>
 <!-- ./wrapper -->
+<div class="modal fade" id="approverActionConfirmModal" tabindex="-1" role="dialog" aria-labelledby="approverActionConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="font-family:'Poppins',sans-serif;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="approverActionConfirmTitle">Confirm Action</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p id="approverActionConfirmMessage" class="mb-0"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="approverActionConfirmButton">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
 <script>
-function receiveApprovalTransaction(btn) {
-    if (!confirm("Receive this transaction for approval?")) return;
+let approverActionConfirmCallback = null;
 
-    const adviceId = btn.getAttribute('data-advice-id');
-    const token = document.querySelector('input[name="token"]').value;
-    const checknumber = document.querySelector('input[name="checknumber"]')?.value || '';
+function showApproverActionConfirm(title, message, confirmLabel, callback) {
+    document.getElementById('approverActionConfirmTitle').textContent = title;
+    document.getElementById('approverActionConfirmMessage').textContent = message;
+    document.getElementById('approverActionConfirmButton').textContent = confirmLabel;
+    approverActionConfirmCallback = callback;
+    $('#approverActionConfirmModal').modal('show');
+}
 
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'approver-transactions.php';
-
-    const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnReceiveApproval: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
+document.getElementById('approverActionConfirmButton').addEventListener('click', function() {
+    $('#approverActionConfirmModal').modal('hide');
+    if (typeof approverActionConfirmCallback === 'function') {
+        approverActionConfirmCallback();
     }
+    approverActionConfirmCallback = null;
+});
 
-    document.body.appendChild(form);
-    form.submit();
+function receiveApprovalTransaction(btn) {
+    showApproverActionConfirm(
+        'Receive Transaction',
+        'Receive this transaction for approval?',
+        'Receive',
+        function() {
+            const adviceId = btn.getAttribute('data-advice-id');
+            const token = document.querySelector('input[name="token"]').value;
+            const checknumber = document.querySelector('input[name="checknumber"]')?.value || '';
+
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'approver-transactions.php';
+
+            const fields = { token: token, advice_id: adviceId, checknumber: checknumber, btnReceiveApproval: '1' };
+            for (const key in fields) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = fields[key];
+                form.appendChild(input);
+            }
+
+            document.body.appendChild(form);
+            form.submit();
+        }
+    );
 }
 
 function openApprovalActionPanel(btn, decision) {

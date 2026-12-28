@@ -57,7 +57,15 @@ $user_firstname     = "";
    <section class="content">
       <div class="container-fluid">
         <?php if ($moduleAccessMessage !== ''): ?>
-          <div class="alert alert-danger" role="alert"><?= htmlspecialchars($moduleAccessMessage, ENT_QUOTES, 'UTF-8') ?></div>
+          <div id="module-access-denied-message"
+               class="alert alert-danger alert-dismissible fade show"
+               role="alert"
+               style="position:fixed;top:65px;left:50%;transform:translateX(-50%);width:calc(100% - 40px);max-width:900px;z-index:1040;margin:0;font-family:'Poppins',sans-serif;background-color:#f8d7da;border-color:#f5c2c7;color:#842029;">
+            <?= htmlspecialchars($moduleAccessMessage, ENT_QUOTES, 'UTF-8') ?>
+            <button type="button" class="close" aria-label="Close" style="color:#842029;opacity:.75;" onclick="document.getElementById('module-access-denied-message').remove();">
+              <span aria-hidden="true">&times;</span>
+            </button>
+          </div>
         <?php endif; ?>
         <div class="row">
           <div class="col-12">

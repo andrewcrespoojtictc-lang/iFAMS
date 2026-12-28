@@ -2031,6 +2031,27 @@ $showingTo = min($offset + count($result3), $totalRows);
 </div>
 <!-- ./wrapper -->
 
+<div class="modal fade" id="transactionActionConfirmModal" tabindex="-1" role="dialog" aria-labelledby="transactionActionConfirmTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content" style="font-family:'Poppins',sans-serif;">
+            <div class="modal-header">
+                <h5 class="modal-title" id="transactionActionConfirmTitle">Confirm Action</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p id="transactionActionConfirmMessage" class="mb-3"></p>
+                <dl id="transactionActionConfirmDetails" class="mb-0"></dl>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="transactionActionConfirmButton">Confirm</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ==================== EXTERNAL JS FILES (form behavior scripts) ==================== -->
 <script src="../../assets/js/newtransactionDate.js?v=<?= filemtime('../../assets/js/newtransaction-editdata.js') ?>"></script>        <!-- Date-related helper (default check date, etc.) -->
 <script src="../../assets/js/convertamount.js?v=<?= filemtime('../../assets/js/newtransaction-editdata.js') ?>"></script>            <!-- convertAmount() function: number-to-words -->
@@ -2221,6 +2242,38 @@ document.getElementById('inlineAddAccountForm').addEventListener('submit', funct
 });
 
 // ==================== FORWARD BUTTON HANDLER ====================
+let transactionActionConfirmCallback = null;
+
+function showTransactionActionConfirm(title, message, details, confirmLabel, callback) {
+    document.getElementById('transactionActionConfirmTitle').textContent = title;
+    document.getElementById('transactionActionConfirmMessage').textContent = message;
+
+    const detailsContainer = document.getElementById('transactionActionConfirmDetails');
+    detailsContainer.innerHTML = '';
+    details.forEach(function(detail) {
+        const term = document.createElement('dt');
+        term.textContent = detail.label + ':';
+        term.style.marginBottom = '.05rem';
+        const value = document.createElement('dd');
+        value.textContent = detail.value;
+        value.style.marginBottom = '.35rem';
+        detailsContainer.appendChild(term);
+        detailsContainer.appendChild(value);
+    });
+
+    document.getElementById('transactionActionConfirmButton').textContent = confirmLabel;
+    transactionActionConfirmCallback = callback;
+    $('#transactionActionConfirmModal').modal('show');
+}
+
+document.getElementById('transactionActionConfirmButton').addEventListener('click', function() {
+    $('#transactionActionConfirmModal').modal('hide');
+    if (typeof transactionActionConfirmCallback === 'function') {
+        transactionActionConfirmCallback();
+    }
+    transactionActionConfirmCallback = null;
+});
+
 function sendTransaction(btn) {
     const adviceId = btn.getAttribute('data-advice-id');
     const checkNumber = btn.getAttribute('data-check-number') || 'N/A';
@@ -2228,34 +2281,35 @@ function sendTransaction(btn) {
     const payee = btn.getAttribute('data-payee') || 'N/A';
     const amount = btn.getAttribute('data-amount') || 'N/A';
 
-    // Confirmation dialog bago magpadala
-    const confirmMsg =
-        "Forward this transaction to Reviewer?\n\n" +
-        "Advice Number: " + adviceNumber + "\n" +
-        "Check Number: " + checkNumber + "\n" +
-        "Payee: " + payee + "\n" +
-        "Amount: " + amount;
+    showTransactionActionConfirm(
+        'Forward Transaction',
+        'Forward this transaction to Reviewer?',
+        [
+            { label: 'Advice Number', value: adviceNumber },
+            { label: 'Check Number', value: checkNumber },
+            { label: 'Payee', value: payee },
+            { label: 'Amount', value: amount }
+        ],
+        'Forward',
+        function() {
+            const token = document.querySelector('input[name="token"]').value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'transaction-new.php';
 
-    if (!confirm(confirmMsg)) return;
+            const fields = { token: token, advice_id: adviceId, btnSend: '1' };
+            for (const key in fields) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = fields[key];
+                form.appendChild(input);
+            }
 
-    const token = document.querySelector('input[name="token"]').value;
-
-    // Dynamic form creation para mag-POST ng btnSend request
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'transaction-new.php';
-
-    const fields = { token: token, advice_id: adviceId, btnSend: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
+            document.body.appendChild(form);
+            form.submit();
+        }
+    );
 }
 
 // ==================== CANCEL BUTTON HANDLER ====================
@@ -2266,33 +2320,35 @@ function cancelTransaction(btn) {
     const payee = btn.getAttribute('data-payee') || 'N/A';
     const amount = btn.getAttribute('data-amount') || 'N/A';
 
-    const confirmMsg =
-        "Cancel forwarding for this transaction?\n\n" +
-        "Advice Number: " + adviceNumber + "\n" +
-        "Check Number: " + checkNumber + "\n" +
-        "Payee: " + payee + "\n" +
-        "Amount: " + amount;
+    showTransactionActionConfirm(
+        'Cancel Forwarding',
+        'Cancel forwarding for this transaction?',
+        [
+            { label: 'Advice Number', value: adviceNumber },
+            { label: 'Check Number', value: checkNumber },
+            { label: 'Payee', value: payee },
+            { label: 'Amount', value: amount }
+        ],
+        'Cancel Forwarding',
+        function() {
+            const token = document.querySelector('input[name="token"]').value;
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = 'transaction-new.php';
 
-    if (!confirm(confirmMsg)) return;
+            const fields = { token: token, advice_id: adviceId, btnCancel: '1' };
+            for (const key in fields) {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = key;
+                input.value = fields[key];
+                form.appendChild(input);
+            }
 
-    const token = document.querySelector('input[name="token"]').value;
-
-    // Dynamic form creation para mag-POST ng btnCancel request
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = 'transaction-new.php';
-
-    const fields = { token: token, advice_id: adviceId, btnCancel: '1' };
-    for (const key in fields) {
-        const input = document.createElement('input');
-        input.type = 'hidden';
-        input.name = key;
-        input.value = fields[key];
-        form.appendChild(input);
-    }
-
-    document.body.appendChild(form);
-    form.submit();
+            document.body.appendChild(form);
+            form.submit();
+        }
+    );
 }
 
 // ==================== RESET / NEW BATCH BUTTON HANDLER ====================
@@ -2302,10 +2358,19 @@ function cancelTransaction(btn) {
 function resetBatch(requireConfirmation = true) {
     // Confirmation only for Reset/New Batch button
     if (requireConfirmation) {
-        if (!confirm("Reset form and clear the current batch?")) {
-            return;
-        }
+        showTransactionActionConfirm(
+            'Reset Batch',
+            'Reset form and clear the current batch?',
+            [],
+            'Reset',
+            performResetBatch
+        );
+        return;
     }
+    performResetBatch();
+}
+
+function performResetBatch() {
 
     const tokenInput = document.querySelector('input[name="token"]');
 
