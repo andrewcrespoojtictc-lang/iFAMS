@@ -341,8 +341,11 @@ unset($user);
         .user-record-details small { font-size: .85rem; }
         .user-record-details .badge { font-size: .75rem; }
         .user-module-access { color: #000; font-weight: 700; }
+<<<<<<< HEAD
         .user-module-role-bank-advice { color: #28a745; }
         .user-module-role-book-keeping { color: #007bff; }
+=======
+>>>>>>> ed47fd2143328b0e0c1d264999e65104b83cfbf1
         @media (max-width: 575.98px) {
             .user-record { padding-left: .75rem !important; padding-right: .75rem !important; }
             .user-record .user-profile-photo { margin-right: .625rem !important; }
@@ -585,10 +588,14 @@ unset($user);
                                             <small class="text-muted text-truncate d-block">Username: <?= htmlspecialchars($user['username'] ?? '') ?></small>
                                             <?php foreach (($user['module_access'] ?? []) as $moduleCode => $moduleRole): ?>
                                                 <?php $moduleName = $moduleCode === 'book-keeping' ? 'Book Keeping' : 'Bank Advice'; ?>
+<<<<<<< HEAD
                                                 <?php $moduleRoleClass = $moduleCode === 'book-keeping' ? 'user-module-role-book-keeping' : 'user-module-role-bank-advice'; ?>
                                                 <small class="user-module-access d-block">
                                                     <span class="<?= $moduleRoleClass ?>"><?= htmlspecialchars($moduleName . ': ', ENT_QUOTES, 'UTF-8') ?></span><?= htmlspecialchars(ucfirst(strtolower((string) $moduleRole)), ENT_QUOTES, 'UTF-8') ?>
                                                 </small>
+=======
+                                                <small class="user-module-access d-block"><?= htmlspecialchars($moduleName . ': ' . ucfirst(strtolower((string) $moduleRole)), ENT_QUOTES, 'UTF-8') ?></small>
+>>>>>>> ed47fd2143328b0e0c1d264999e65104b83cfbf1
                                             <?php endforeach; ?>
                                         </div>
                                     </div>

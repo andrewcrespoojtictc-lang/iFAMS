@@ -85,6 +85,10 @@ Date modified: July 01, 2022
   color: #ffff01 !important;
 }
 
+.sidebar-user-name {
+  text-transform: uppercase;
+}
+
 .green-accent {
   color: #00b937 !important;
 }
@@ -132,6 +136,14 @@ Date modified: July 01, 2022
   opacity: .66;
   margin-left: 0;
   margin-right: 10px;
+}
+
+#background .btn-app.system-app-tile,
+#background .btn-app.system-app-tile:hover,
+#background .btn-app.system-app-tile:focus {
+  background-color: #555 !important;
+  border-color: #555 !important;
+  color: #fff !important;
 }
 
 .login-page {
@@ -354,7 +366,7 @@ Date modified: July 01, 2022
   border-color: #d6e9c6;
 }
 
-.alert-success-light a,{
+.alert-success-light a{
   color:#345F72;
 }
 
@@ -402,11 +414,11 @@ Date modified: July 01, 2022
 }
 
 .bg-orange-light {
-  background-color: #f7f4ed !important;
+  background-color: #f2f2f2 !important;
 }
 
 .bg-orange-light2 {
-  background-color: #f7f4ed !important;
+  background-color: #f2f2f2 !important;
 }
 
 /* LOOKUP MODULE */
@@ -739,8 +751,15 @@ Date modified: July 01, 2022
 }
 
 /* Table styles */
+.badge {
+  font-size: 12px !important;
+}
+
+.table tbody tr:nth-of-type(odd) {
+  background-color: #f2f2f2;
+}
 .table>tbody>tr.active>td, .table>tbody>tr.active>th, .table>tbody>tr>td.active, .table>tbody>tr>th.active, .table>tfoot>tr.active>td, .table>tfoot>tr.active>th, .table>tfoot>tr>td.active, .table>tfoot>tr>th.active, .table>thead>tr.active>td, .table>thead>tr.active>th, .table>thead>tr>td.active, .table>thead>tr>th.active {
-  background-color: #f7f4ed;
+  background-color: #f2f2f2;
 }
 
 .table-bordered {
@@ -785,6 +804,13 @@ Date modified: July 01, 2022
 
 .card .card-header {
   border-bottom: 1px solid #ccc;
+  padding: 5px 10px !important;
+}
+
+.card .card-header.page-section-header {
+  display: flex;
+  align-items: center;
+  min-height: 43px;
   padding: 5px 10px !important;
 }
 

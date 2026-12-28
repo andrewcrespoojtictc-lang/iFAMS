@@ -23,5 +23,11 @@
 <link rel="stylesheet" href="<?php echo ROOT; ?>assets/plugins/overlayScrollbars/css/OverlayScrollbars.min.css">
 <link rel="stylesheet" href="<?php echo ROOT; ?>assets/css/adminlte.min.css" media="all">
 <link rel="stylesheet" href="<?php echo ROOT; ?>assets/css/style.css?20261116" media="all">
-<link href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:300,400,400i,700" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+    :root { --font-family-sans-serif: "Poppins", sans-serif; }
+    body, button, input, optgroup, select, textarea { font-family: "Poppins", sans-serif !important; }
+</style>
 

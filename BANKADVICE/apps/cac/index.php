@@ -210,7 +210,8 @@ function buildPageUrl($targetPage, $status = null) {
 
                     <!-- Page Title -->
                     <div class="col-md-6">
-                        <h2 class="mb-1" style="font-size:28px;">
+                        <h2 class="font-weight-bold mb-1">
+                        <i class="fas fa-chart-line text-primary mr-2"></i>
                             Dashboard
                         </h2>
                     </div>
