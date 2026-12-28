@@ -1,0 +1,18 @@
+# Local database configuration contains machine-specific credentials.
+/apps/cac/db.php
+/apps/cac/db.example.php
+/playwright-ts/
+
+
+# Local environment and editor files
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# git rm --cached filename
+# git commit -m "Stop tracking filename"
+# git push origin master
