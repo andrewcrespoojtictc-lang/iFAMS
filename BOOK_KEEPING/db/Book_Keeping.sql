@@ -106,7 +106,16 @@ CREATE TABLE public.bk_journal_entries (
     created_at timestamp without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     fund character varying(50),
     transaction_type character varying(50),
+    source_advice_id integer,
+    check_no character varying(30),
+    CONSTRAINT bk_journal_entries_source_advice_uq UNIQUE (source_advice_id),
     CONSTRAINT bk_chk_je_status CHECK (((status)::text = ANY ((ARRAY['Posted'::character varying, 'For Review'::character varying, 'Void'::character varying])::text[])))
+);
+
+-- Per-year sequence state for transaction-safe journal reference allocation.
+CREATE TABLE public.bk_journal_entry_ref_counters (
+    year integer PRIMARY KEY,
+    last_number integer NOT NULL DEFAULT 0 CHECK (last_number >= 0)
 );
 
 

@@ -11,6 +11,71 @@ if (empty($_SESSION['token'])) {
     $_SESSION['token'] = bin2hex(random_bytes(32));
 }
 
+// Check-number lookup for approved bank advice records.
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'lookup_bank_advice') {
+    header('Content-Type: application/json; charset=utf-8');
+    $checkNo = trim((string) ($_GET['check_no'] ?? ''));
+    if ($checkNo === '') {
+        echo json_encode(['status' => 'not_found', 'message' => 'Enter a check number to search.']);
+        exit;
+    }
+
+    try {
+        $lookup = $pdo->prepare("
+            SELECT ba.advice_id, ba.check_number, ba.particulars, ba.amount, ba.status,
+                   ba.tax1, ba.tax2, ba.tax3, ba.tax5, ba.tax10, f.fund_name
+            FROM ada_bankadvice ba
+            LEFT JOIN ada_fund f ON f.fund_id = ba.fund_id
+            WHERE btrim(ba.check_number) = :check_no
+            LIMIT 1
+        ");
+        $lookup->execute([':check_no' => $checkNo]);
+        $advice = $lookup->fetch(PDO::FETCH_ASSOC);
+        if (!$advice) {
+            echo json_encode(['status' => 'not_found', 'message' => 'No bank advice was found for that check number.']);
+            exit;
+        }
+        if ($advice['status'] !== 'Approved') {
+            echo json_encode(['status' => 'not_approved', 'message' => 'This bank advice is not approved.']);
+            exit;
+        }
+
+        $recorded = $pdo->prepare('SELECT 1 FROM bk_journal_entries WHERE source_advice_id = :advice_id LIMIT 1');
+        $recorded->execute([':advice_id' => $advice['advice_id']]);
+        if ($recorded->fetchColumn()) {
+            echo json_encode(['status' => 'already_recorded', 'message' => 'This bank advice has already been recorded in a journal entry.']);
+            exit;
+        }
+
+        $taxes = [];
+        foreach ([1, 2, 3, 5, 10] as $rate) {
+            $amount = (float) ($advice['tax' . $rate] ?? 0);
+            if ($amount != 0.0) {
+                $taxes[] = $rate . '% — ₱' . number_format($amount, 2, '.', ',');
+            }
+        }
+        $particulars = (string) ($advice['particulars'] ?? '');
+        if ($advice['amount'] !== null && $advice['amount'] !== '') {
+            $particulars .= ($particulars === '' ? '' : "\n") . 'Amount: ₱' . number_format((float) $advice['amount'], 2, '.', ',');
+        }
+        if ($taxes) {
+            $particulars .= ($particulars === '' ? '' : "\n") . 'Tax Rate: ' . implode(', ', $taxes);
+        }
+        echo json_encode([
+            'status' => 'found',
+            'advice_id' => (int) $advice['advice_id'],
+            'check_no' => (string) $advice['check_number'],
+            'particulars' => $particulars,
+            'fund' => (string) ($advice['fund_name'] ?? ''),
+        ], JSON_UNESCAPED_UNICODE);
+    } catch (PDOException $e) {
+        error_log('Bank advice lookup failed: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['status' => 'error', 'message' => 'Unable to search bank advice right now.']);
+    }
+    exit;
+}
+
 // =====================================================
 // Handle Add Journal Entry submission
 // =====================================================
@@ -27,8 +92,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['btnsave'])) {
         $_SESSION['reopen_modal'] = true;
     } else {
         $entry_date   = trim($_POST['entry_date'] ?? '');
-        $reference_no = trim($_POST['reference_no'] ?? '');
-        $description  = trim($_POST['description'] ?? '');
+        // Always assign the reference on the server; browser input is ignored.
+        $reference_no = '';
+        $description  = isset($_POST['description']) && is_string($_POST['description']) ? $_POST['description'] : '';
+        $source_advice_id = filter_var($_POST['source_advice_id'] ?? null, FILTER_VALIDATE_INT);
+        $source_check_no = trim((string) ($_POST['source_check_no'] ?? ''));
         $fund         = trim($_POST['fund'] ?? '');
         $transaction_type = trim($_POST['transaction_type'] ?? '');
 
@@ -43,8 +111,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['btnsave'])) {
         $doc_types   = $_POST['doc_type'] ?? [];
         $doc_numbers = $_POST['doc_number'] ?? [];
 
-        if ($entry_date === '' || $reference_no === '' || $fund === '' || $transaction_type === '') {
-        $_SESSION['flash_error'] = "Date, Reference No., Fund, and Transaction Type are required.";
+        if ($entry_date === '' || $fund === '' || $transaction_type === '') {
+        $_SESSION['flash_error'] = "Date, Fund, and Transaction Type are required.";
         $_SESSION['reopen_modal'] = true;
         } else {
             // Build clean line list, dropping fully-empty rows
@@ -115,18 +183,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['btnsave'])) {
                     try {
                         $pdo->beginTransaction();
 
-                        // Check for duplicate reference number
-                        $check = $pdo->prepare("SELECT 1 FROM bk_journal_entries WHERE reference_no = :ref");
-                        $check->execute([':ref' => $reference_no]);
-
-                        if ($check->fetch()) {
-                            $pdo->rollBack();
-                            $_SESSION['flash_error'] = "Reference No. \"$reference_no\" already exists.";
-                            $_SESSION['reopen_modal'] = true;
+                        if ($source_advice_id !== false && $source_advice_id !== null) {
+                            $adviceCheck = $pdo->prepare("SELECT check_number, status FROM ada_bankadvice WHERE advice_id = :advice_id FOR SHARE");
+                            $adviceCheck->execute([':advice_id' => $source_advice_id]);
+                            $sourceAdvice = $adviceCheck->fetch(PDO::FETCH_ASSOC);
+                            if (!$sourceAdvice || $sourceAdvice['status'] !== 'Approved' || trim((string) $sourceAdvice['check_number']) !== $source_check_no) {
+                                throw new DomainException('The selected bank advice is no longer approved or does not match the check number. Search again.');
+                            }
+                            $duplicateAdvice = $pdo->prepare('SELECT 1 FROM bk_journal_entries WHERE source_advice_id = :advice_id LIMIT 1');
+                            $duplicateAdvice->execute([':advice_id' => $source_advice_id]);
+                            if ($duplicateAdvice->fetchColumn()) {
+                                throw new DomainException('This bank advice has already been recorded in a journal entry.');
+                            }
                         } else {
+                            $source_advice_id = null;
+                            $source_check_no = null;
+                        }
+
+                        $reference_year = (int) substr($entry_date, 0, 4);
+                        // Seed from legacy references once; the row lock serializes saves per year.
+                        $seed = $pdo->prepare("
+                            INSERT INTO bk_journal_entry_ref_counters (year, last_number)
+                            SELECT :year, COALESCE(MAX(substring(reference_no from 10)::integer), 0)
+                            FROM bk_journal_entries
+                            WHERE reference_no ~ :pattern
+                            ON CONFLICT (year) DO NOTHING
+                        ");
+                        $seed->execute([':year' => $reference_year, ':pattern' => '^JEV-' . $reference_year . '-[0-9]{4}$']);
+                        $lockCounter = $pdo->prepare("SELECT last_number FROM bk_journal_entry_ref_counters WHERE year = :year FOR UPDATE");
+                        $lockCounter->execute([':year' => $reference_year]);
+                        $nextNumber = (int) $lockCounter->fetchColumn() + 1;
+                        $reference_no = sprintf('JEV-%04d-%04d', $reference_year, $nextNumber);
+                        $advanceCounter = $pdo->prepare("UPDATE bk_journal_entry_ref_counters SET last_number = :number WHERE year = :year");
+                        $advanceCounter->execute([':number' => $nextNumber, ':year' => $reference_year]);
+
                         $insertHeader = $pdo->prepare("
-                        INSERT INTO bk_journal_entries (entry_date, reference_no, description, fund, transaction_type, total_debit, total_credit, status)
-                        VALUES (:entry_date, :reference_no, :description, :fund, :transaction_type, :total_debit, :total_credit, 'For Review')
+                        INSERT INTO bk_journal_entries (entry_date, reference_no, description, fund, transaction_type, total_debit, total_credit, status, source_advice_id, check_no)
+                        VALUES (:entry_date, :reference_no, :description, :fund, :transaction_type, :total_debit, :total_credit, 'For Review', :source_advice_id, :check_no)
                         ");
                         $insertHeader->execute([
                         ':entry_date'   => $entry_date,
@@ -136,6 +229,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['btnsave'])) {
                         ':transaction_type' => $transaction_type,
                         ':total_debit'  => $total_debit,
                         ':total_credit' => $total_credit,
+                        ':source_advice_id' => $source_advice_id,
+                        ':check_no' => $source_check_no,
                         ]);
 
                             $entry_id = $pdo->lastInsertId();
@@ -173,11 +268,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['btnsave'])) {
 
                             $pdo->commit();
                             $_SESSION['flash_success'] = "Journal entry \"$reference_no\" was submitted for review.";
-                        }
+                    } catch (DomainException $e) {
+                        if ($pdo->inTransaction()) $pdo->rollBack();
+                        $_SESSION['flash_error'] = $e->getMessage();
+                        $_SESSION['reopen_modal'] = true;
                     } catch (PDOException $e) {
-                        $pdo->rollBack();
+                        if ($pdo->inTransaction()) $pdo->rollBack();
                         error_log('Journal entry save failed: ' . $e->getMessage());
-                        $_SESSION['flash_error'] = "Database error: unable to save journal entry.";
+                        $_SESSION['flash_error'] = $e->getCode() === '23505'
+                            ? 'This bank advice or reference number has already been recorded.'
+                            : 'Database error: unable to save journal entry.';
                         $_SESSION['reopen_modal'] = true;
                     }
                 }
@@ -315,6 +415,23 @@ try {
     }
     // error_log($e->getMessage());
 }
+// Display-only preview. Allocation happens under the year counter lock on save.
+$previewYear = (int) date('Y');
+$previewNumber = 1;
+try {
+    $previewStmt = $pdo->prepare("
+        SELECT GREATEST(
+            COALESCE((SELECT last_number FROM bk_journal_entry_ref_counters WHERE year = :year), 0),
+            COALESCE((SELECT MAX(substring(reference_no from 10)::integer)
+                      FROM bk_journal_entries WHERE reference_no ~ :pattern), 0)
+        ) + 1
+    ");
+    $previewStmt->execute([':year' => $previewYear, ':pattern' => '^JEV-' . $previewYear . '-[0-9]{4}$']);
+    $previewNumber = (int) $previewStmt->fetchColumn();
+} catch (PDOException $e) {
+    error_log('Journal reference preview failed: ' . $e->getMessage());
+}
+$referencePreview = sprintf('JEV-%04d-%04d', $previewYear, $previewNumber);
 ?>
 <!DOCTYPE html>
 <html>
@@ -447,12 +564,12 @@ try {
             box-shadow: 0 0 0 3px rgba(79,124,255,.15);
             outline: none;
         }
-        .account-picker-toggle .fa-chevron-down {
+        .account-picker-toggle .fa-chevron-right {
             color: #94a3b8;
             transition: transform .15s ease;
             font-size: 0.7rem;
         }
-        .account-picker.open .fa-chevron-down { transform: rotate(180deg); }
+        .account-picker.open .fa-chevron-right { transform: rotate(90deg); }
 
         .account-picker-label.placeholder { color: #94a3b8; font-weight: 400; }
         .account-picker-label { font-weight: 500; }
@@ -463,7 +580,7 @@ try {
             z-index: 1060;
             top: calc(100% + 6px);
             left: 0;
-            width: 320px;
+            width: 480px;
             max-width: 90vw;
             background: #fff;
             border: 1px solid #e2e5eb;
@@ -471,7 +588,7 @@ try {
             box-shadow: 0 10px 28px rgba(15, 23, 42, .12);
             overflow: hidden;
         }
-        .account-picker.open .account-picker-menu { display: block; }
+        .account-picker-menu.account-picker-menu-open { display: block; }
 
         .account-picker-search-wrap {
             padding: 8px 10px;
@@ -484,7 +601,6 @@ try {
             color: #94a3b8;
         }
         .account-picker-search {
-            border-left: none;
             font-size: 0.76rem;
         }
         .account-picker-search:focus {
@@ -493,7 +609,7 @@ try {
         }
 
         .account-tree-wrap {
-            max-height: 260px;
+            max-height: min(42vh, 360px);
             overflow-y: auto;
             padding: 4px 0;
         }
@@ -631,6 +747,8 @@ try {
                                                             </button>
                                                         </div>
                                                     </div>
+                                                <input type="hidden" name="source_advice_id" id="sourceAdviceId">
+                                                <input type="hidden" name="source_check_no" id="sourceCheckNo">
                                                     <small class="text-muted d-block mt-1" id="checkSearchStatus"></small>
                                                 </div>
                                             </div>
@@ -647,26 +765,20 @@ try {
                                                 <div class="col-md-4">
                                                     <div class="form-group mb-3">
                                                         <label class="font-weight-bold small text-dark mb-1">Date</label>
-                                                        <input type="date" class="form-control" name="entry_date" required>
+                                                        <input type="date" class="form-control" name="entry_date" value="<?= date('Y-m-d') ?>" required>
                                                     </div>
                                                 </div>
                                                 <!-- Reference No -->
                                                 <div class="col-md-4">
                                                     <div class="form-group mb-3">
                                                         <label class="font-weight-bold small text-dark mb-1">Reference No.</label>
-                                                        <input type="text" class="form-control" name="reference_no" placeholder="e.g. JE-2026-0001" required>
+                                                        <input type="text" class="form-control" name="reference_no" value="<?= htmlspecialchars($referencePreview, ENT_QUOTES, 'UTF-8') ?>" readonly aria-readonly="true">
                                                     </div>
                                                 </div>
                                                 <div class="col-md-4">
                                                     <div class="form-group mb-3">
                                                         <label class="font-weight-bold small text-dark mb-1">Fund</label>
-                                                        <select class="form-control" name="fund" id="fundSelect" required>
-                                                        <option value="" selected disabled>---Select Fund---</option>
-                                                        <option value="General Fund">GF - General Fund</option>
-                                                        <option value="Trust Fund">TF - Trust Fund</option>
-                                                        <option value="Special Education Fund">SEF - Special Education Fund</option>
-                                                        <option value="Special Trust Fund">STF - Special Trust Fund</option>
-                                                        </select>
+                                                        <input type="text" class="form-control" name="fund" id="fundSelect" placeholder="Fund" required>
                                                     </div>
                                                 </div>
                                             </div>
@@ -739,16 +851,11 @@ try {
                                                                     <input type="hidden" name="line_account[]" class="account-picker-value" required>
                                                                     <button type="button" class="btn btn-sm account-picker-toggle w-100 d-flex justify-content-between align-items-center">
                                                                         <span class="account-picker-label placeholder text-truncate">Select account</span>
-                                                                        <i class="fas fa-chevron-down ml-2"></i>
+                                                                        <i class="fas fa-chevron-right ml-2"></i>
                                                                     </button>
                                                                     <div class="account-picker-menu">
                                                                         <div class="account-picker-search-wrap">
-                                                                            <div class="input-group input-group-sm">
-                                                                                <div class="input-group-prepend">
-                                                                                    <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                                                                </div>
-                                                                                <input type="text" class="form-control account-picker-search" placeholder="Search account...">
-                                                                            </div>
+                                                                            <input type="text" class="form-control form-control-sm account-picker-search" placeholder="Search account...">
                                                                         </div>
                                                                         <div class="account-tree-wrap">
                                                                             <ul class="account-tree list-unstyled mb-0">
@@ -770,16 +877,11 @@ try {
                                                                     <input type="hidden" name="line_account[]" class="account-picker-value" required>
                                                                     <button type="button" class="btn btn-sm account-picker-toggle w-100 d-flex justify-content-between align-items-center">
                                                                         <span class="account-picker-label placeholder text-truncate">Select account</span>
-                                                                        <i class="fas fa-chevron-down ml-2"></i>
+                                                                        <i class="fas fa-chevron-right ml-2"></i>
                                                                     </button>
                                                                     <div class="account-picker-menu">
                                                                         <div class="account-picker-search-wrap">
-                                                                            <div class="input-group input-group-sm">
-                                                                                <div class="input-group-prepend">
-                                                                                    <span class="input-group-text"><i class="fas fa-search"></i></span>
-                                                                                </div>
-                                                                                <input type="text" class="form-control account-picker-search" placeholder="Search account...">
-                                                                            </div>
+                                                                            <input type="text" class="form-control form-control-sm account-picker-search" placeholder="Search account...">
                                                                         </div>
                                                                         <div class="account-tree-wrap">
                                                                             <ul class="account-tree list-unstyled mb-0">
@@ -989,15 +1091,58 @@ $(function () {
 
     // ---- Custom collapsible Account picker (used in each journal line) ----
 
+    let $activeAccountPicker = $();
+
+    function closeAccountPicker() {
+        if (!$activeAccountPicker.length) return;
+        const $menu = $activeAccountPicker.data('accountMenu');
+        if ($menu && $menu.length) {
+            $menu.removeClass('account-picker-menu-open').appendTo($activeAccountPicker).css({
+                position: '', width: '', maxWidth: '', maxHeight: '', left: '', top: ''
+            });
+            $menu.find('.account-tree-wrap').css('max-height', '');
+        }
+        $activeAccountPicker.removeClass('open');
+        $activeAccountPicker = $();
+    }
+
+    function showAccountTree($picker) {
+        const $menu = $picker.data('accountMenu') || $picker;
+        $menu.find('.account-tree li.account-item').removeClass('d-none search-hidden');
+        $menu.find('.account-tree .toggle-folder').removeClass('fa-caret-right').addClass('fa-caret-down');
+    }
+
     // Open/close a picker when its toggle button is clicked
     $(document).on('click', '.account-picker-toggle', function (e) {
         e.stopPropagation();
         const $picker = $(this).closest('.account-picker');
         const wasOpen = $picker.hasClass('open');
-        $('.account-picker').removeClass('open');
+        closeAccountPicker();
         if (!wasOpen) {
             $picker.addClass('open');
-            $picker.find('.account-picker-search').val('').trigger('focus');
+            showAccountTree($picker);
+            const buttonRect = this.getBoundingClientRect();
+            const viewportWidth = window.innerWidth;
+            const viewportHeight = window.innerHeight;
+            const menuWidth = Math.min(480, viewportWidth - 24);
+            const $menu = $picker.find('.account-picker-menu');
+            $picker.data('accountMenu', $menu);
+            $activeAccountPicker = $picker;
+            $menu.appendTo(document.body).addClass('account-picker-menu-open');
+            const menuTop = buttonRect.bottom + 6;
+            const availableBelow = Math.max(120, viewportHeight - menuTop - 12);
+            const maxMenuHeight = Math.min(460, availableBelow);
+            $menu.css({
+                position: 'fixed',
+                width: menuWidth + 'px',
+                maxWidth: 'none',
+                maxHeight: maxMenuHeight + 'px',
+                left: Math.max(12, Math.min(buttonRect.left, viewportWidth - menuWidth - 12)) + 'px',
+                top: menuTop + 'px'
+            });
+            const searchHeight = $menu.find('.account-picker-search-wrap').outerHeight() || 48;
+            $menu.find('.account-tree-wrap').css('max-height', Math.max(72, maxMenuHeight - searchHeight - 8) + 'px');
+            $menu.find('.account-picker-search').val('').trigger('focus');
         }
     });
 
@@ -1034,30 +1179,33 @@ $(function () {
     // Pick an account (works for parent or leaf accounts)
     $(document).on('click', '.account-option-label-wrap', function (e) {
         e.stopPropagation();
-        const $picker = $(this).closest('.account-picker');
-        $picker.find('.account-item-row.selected').removeClass('selected');
+        const $picker = $activeAccountPicker;
+        if (!$picker.length) return;
+        const $menu = $picker.data('accountMenu');
+        $menu.find('.account-item-row.selected').removeClass('selected');
         $(this).closest('.account-item-row').addClass('selected');
         $picker.find('.account-picker-value').val($(this).data('code'));
         $picker.find('.account-picker-label')
             .text($(this).data('label'))
             .removeClass('placeholder')
             .attr('title', $(this).data('label'));
-        $picker.removeClass('open');
+        closeAccountPicker();
     });
 
     // Live search: filter accounts by code/name, auto-expanding matches so
     // results aren't hidden behind a collapsed parent while searching.
     $(document).on('input', '.account-picker-search', function () {
-        const $picker = $(this).closest('.account-picker');
-        const $tree   = $picker.find('.account-tree');
+        const $picker = $activeAccountPicker;
+        if (!$picker.length) return;
+        const $menu = $picker.data('accountMenu');
+        const $tree   = $menu.find('.account-tree');
         const term    = $(this).val().trim().toLowerCase();
         const $items  = $tree.find('li.account-item');
 
         if (term === '') {
             $items.removeClass('search-hidden');
-            $items.filter('.account-subitem').addClass('d-none');
-            $tree.find('.toggle-folder').removeClass('fa-caret-down').addClass('fa-caret-right');
-            $picker.find('.account-picker-empty').addClass('d-none');
+            showAccountTree($picker);
+            $menu.find('.account-picker-empty').addClass('d-none');
             return;
         }
 
@@ -1081,7 +1229,7 @@ $(function () {
         });
 
         $items.filter('.search-hidden').addClass('d-none');
-        $picker.find('.account-picker-empty').toggleClass('d-none', anyMatch);
+        $menu.find('.account-picker-empty').toggleClass('d-none', anyMatch);
     });
 
     // Keep the menu open when clicking inside it (search box, empty areas, scrollbar)
@@ -1090,8 +1238,16 @@ $(function () {
     });
 
     // Close any open picker when clicking elsewhere
-    $(document).on('click', function () {
-        $('.account-picker').removeClass('open');
+    $(document).on('click', function (e) {
+        if ($(e.target).closest('.account-picker-menu.account-picker-menu-open').length) return;
+        closeAccountPicker();
+    });
+
+    $('#journalModal .modal-body').on('scroll', function () {
+        closeAccountPicker();
+    });
+    $(window).on('resize', function () {
+        closeAccountPicker();
     });
 
     $linesBody.on('click', '.removeLine', function () {
@@ -1119,7 +1275,8 @@ $(function () {
         }
     });
 
-    // ---- Search Check Number (HTML/JS mock for now — wire up to real AJAX endpoint later) ----
+    // ---- Approved bank advice lookup ----
+    let loadedParticulars = '';
     $('#btnSearchCheck').on('click', function () {
         const checkNo = $('#checkNumberInput').val().trim();
         const $status = $('#checkSearchStatus');
@@ -1129,26 +1286,32 @@ $(function () {
             return;
         }
 
-        $status.text('Searching...').removeClass('text-danger text-success').addClass('text-muted');
-
-        // TODO: replace this with an actual AJAX call to the backend, e.g.:
-        // $.getJSON('check_lookup.php', { check_no: checkNo }, function (data) { ... });
-        setTimeout(function () {
-            // Mock result — sample values just to demonstrate auto-fill behavior
-            const mockResult = {
-                found: true,
-                particulars: 'CHECK NO. ' + checkNo + ' - PEREZ SHELL STATION CORPORATION - Payment for the cost of fuel, oil and lubricants',
-                fund: 'General Fund'
-            };
-
-            if (mockResult.found) {
-                $('#descriptionInput').val(mockResult.particulars);
-                $('#fundSelect').val(mockResult.fund);
-                $status.text('Check found — Particulars and Fund auto-filled.').removeClass('text-danger text-muted').addClass('text-success');
-            } else {
-                $status.text('No record found for that check number.').removeClass('text-success text-muted').addClass('text-danger');
-            }
-        }, 300);
+        const currentParticulars = $('#descriptionInput').val();
+        if (currentParticulars !== loadedParticulars && currentParticulars !== '' &&
+            !window.confirm('Searching again will replace your edited Particulars text. Continue?')) {
+            return;
+        }
+        $status.empty().removeClass('text-danger text-success text-muted');
+        $.getJSON(window.location.pathname, { action: 'lookup_bank_advice', check_no: checkNo })
+            .done(function (result) {
+                if (result.status !== 'found') {
+                    $status.text(result.message || 'Unable to find an approved bank advice.')
+                        .removeClass('text-success text-muted').addClass('text-danger');
+                    return;
+                }
+                $('#descriptionInput').val(result.particulars);
+                loadedParticulars = result.particulars;
+                $('#sourceAdviceId').val(result.advice_id);
+                $('#sourceCheckNo').val(result.check_no);
+                if (result.fund) {
+                    $('#fundSelect').val(result.fund);
+                }
+                $status.empty().removeClass('text-danger text-muted text-success');
+            })
+            .fail(function () {
+                $status.text('Unable to search bank advice right now.')
+                    .removeClass('text-success text-muted').addClass('text-danger');
+            });
     });
 
     <?php if ($reopen_modal): ?>
