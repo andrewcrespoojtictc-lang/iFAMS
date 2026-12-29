@@ -347,7 +347,7 @@ $payees = $stmt3->fetchAll(PDO::FETCH_ASSOC);
                                     <i class="fas fa-credit-card"></i>
                                 </div>
                                 <div class="mr-auto">
-                                    <div class="font-weight-bold">Account Number</div>
+                                    <div class="font-weight-bold">Account No.</div>
                                     <small class="text-muted">Bank account numbers linked to each bank.</small>
                                 </div>
                                 <span class="badge badge-light border mr-3" id="acctCountBadge">records</span>
