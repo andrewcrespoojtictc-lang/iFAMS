@@ -1,0 +1,11 @@
+# Local environment variables
+/.env
+/.env.*
+!/.env.example
+
+# Local database dump
+/db/Fams.sql
+
+# Uploaded user profile photos
+/assets/img/profile-photos/*
+!/assets/img/profile-photos/no-photo.png
